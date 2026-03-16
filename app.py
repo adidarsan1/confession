@@ -1,7 +1,7 @@
 import streamlit as st
 import json
 import base64
-import requests
+import google.generativeai as genai
 
 st.set_page_config(
     page_title="Confession Statement Generator",
@@ -118,8 +118,8 @@ with st.sidebar:
     magistrate = st.text_input("Recording Magistrate / Court", placeholder="e.g. JM-I, Srivilliputhur")
     
     st.markdown("---")
-    st.header("Anthropic API Key")
-    api_key = st.text_input("Claude API Key (optional if deployed with secrets)", type="password")
+    st.header("Google API Key")
+    api_key = st.text_input("Gemini API Key (optional if deployed with secrets)", type="password")
     
     # Retrieve API key from secrets if available
     if not api_key:
@@ -127,7 +127,7 @@ with st.sidebar:
             # Streamlit 1.40+ handles secrets securely but throws Exception if file missing
             import os
             if os.path.exists(".streamlit/secrets.toml"):
-                api_key = st.secrets.get("ANTHROPIC_API_KEY", "")
+                api_key = st.secrets.get("GEMINI_API_KEY", "")
         except Exception:
             pass
 
@@ -146,7 +146,7 @@ if generate:
     if not narrative:
         st.error("Please enter the incident narrative before generating.")
     elif not api_key:
-        st.error("Please provide the Claude API key in the sidebar.")
+        st.error("Please provide the Gemini API key in the sidebar.")
     else:
         with st.spinner("Analyzing narrative and generating legal statement..."):
             
@@ -211,27 +211,23 @@ Incident Narrative:
 {narrative}"""
 
             try:
-                headers = {
-                    "x-api-key": api_key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json"
-                }
+                genai.configure(api_key=api_key)
                 
-                payload = {
-                    "model": "claude-3-5-sonnet-20241022",
-                    "max_tokens": 4096,
-                    "temperature": 0.2,
-                    "system": system_prompt,
-                    "messages": [
-                        {"role": "user", "content": user_prompt}
-                    ]
-                }
+                # Use gemini-2.5-pro or gemini-2.5-flash as the standard reasoning model
+                model = genai.GenerativeModel('gemini-2.5-pro')
                 
-                response = requests.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
-                response.raise_for_status()
+                full_prompt = f"{system_prompt}\n\n{user_prompt}"
                 
-                data = response.json()
-                raw_text = data["content"][0]["text"].strip()
+                response = model.generate_content(
+                    full_prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=0.2,
+                        max_output_tokens=4096,
+                        response_mime_type="application/json"
+                    )
+                )
+                
+                raw_text = response.text.strip()
                 
                 if raw_text.startswith("```json"):
                     raw_text = raw_text[7:]
