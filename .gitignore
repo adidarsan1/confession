@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+tunnel.log
+streamlit.log
+.DS_Store
